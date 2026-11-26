@@ -120,7 +120,11 @@ function registerHandlers(): void {
   }
   handle(IPC.getPreview, async () => services.preview.status())
   handle(IPC.checkPreview, () => services.preview.check())
-  handle(IPC.startPreview, () => services.preview.start())
+  handle(IPC.startPreview, async () => {
+    const state = await services.preview.start()
+    if (state.phase === 'running') await services.preview.openHome(openVerified)
+    return state
+  })
   handle(IPC.stopPreview, () => services.preview.stop())
   handle(IPC.clearPreviewRuntime, () => services.preview.clearRuntime())
   handle(IPC.openPreviewHome, () => services.preview.openHome(openVerified))

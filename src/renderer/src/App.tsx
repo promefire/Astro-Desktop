@@ -3,7 +3,7 @@ import { NavLink, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertCircle, ArrowDownUp, ArrowUpRight, BookOpen, ChartColumn, Check, ChevronLeft, ChevronRight,
   Clock3, CloudUpload, File, FileText, Folder, FolderOpen, GitBranch, Globe, Layers3,
-  LoaderCircle, Monitor, Moon, RefreshCw, Search,
+  LoaderCircle, Monitor, Moon, RefreshCw, Search, Square,
   Settings2, Sparkles, Sun, Tag, Trash2, X, Plus, PenLine,
 } from 'lucide-react'
 import type { AppSettings, Article, ArticleDocument, ContentIndex, CreateDraftInput, DesktopApi, FileStatus, PreviewPhase, ProjectInfo, RecoveryIndex, Result, Theme } from '../../shared/contracts'
@@ -15,7 +15,6 @@ import { ArticleEditor, type ArticleEditorHandle } from './components/ArticleEdi
 import { RecoveriesDialog } from './components/RecoveriesDialog'
 import { ExternalEditorSettings } from './components/ExternalEditorSettings'
 import { ImageStorageSettings } from './components/ImageStorageSettings'
-import { PreviewPanel } from './components/PreviewPanel'
 import { StatsView } from './components/StatsView'
 import { SyncDialog } from './components/SyncDialog'
 import { ArticleListRow } from './components/ArticleListRow'
@@ -74,9 +73,9 @@ function App() {
   const leaveAction = useRef<(() => void) | null>(null)
   const [recoveries, setRecoveries] = useState<RecoveryIndex>({ entries: [], issues: [] })
   const [recoveriesOpen, setRecoveriesOpen] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [previewPhase, setPreviewPhase] = useState<PreviewPhase>('idle')
+  const [previewBusy, setPreviewBusy] = useState(false)
   const [recoveryRefresh, setRecoveryRefresh] = useState(0)
   const blocker = useBlocker(() => editorDirty.current)
   const [inspectorOpen, setInspectorOpen] = useState(true)
@@ -120,6 +119,31 @@ function App() {
     window.addEventListener('beforeunload', protectReload)
     return () => { stop(); window.removeEventListener('beforeunload', protectReload) }
   }, [api])
+  const startLocalPreview = async () => {
+    if (!api || previewBusy || previewPhase === 'checking' || previewPhase === 'starting' || previewPhase === 'stopping') return
+    if (previewPhase === 'running') {
+      try { await unwrap(api.openPreviewHome()) } catch (cause) { setError(errorMessage(cause)) }
+      return
+    }
+    setPreviewBusy(true)
+    setError(null)
+    try {
+      const snapshot = await unwrap(api.startPreview())
+      setPreviewPhase(snapshot.phase)
+      if (snapshot.phase === 'failed') {
+        const missing = snapshot.checks.filter(check => check.status === 'missing').map(check => `${check.label}：${check.detail}${check.suggestion ? ` ${check.suggestion}` : ''}`).join('\n')
+        setError([snapshot.message, missing].filter(Boolean).join('\n'))
+      }
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setPreviewBusy(false) }
+  }
+  const stopLocalPreview = async () => {
+    if (!api) return
+    setPreviewBusy(true)
+    try { const snapshot = await unwrap(api.stopPreview()); setPreviewPhase(snapshot.phase) }
+    catch (cause) { setError(errorMessage(cause)) }
+    finally { setPreviewBusy(false) }
+  }
   useEffect(() => {
     if (!api) return
     const stop = api.onPreviewState(snapshot => setPreviewPhase(snapshot.phase))
@@ -411,7 +435,7 @@ function App() {
     <div className="workspace">
       <header className="topbar">
         <div className="project-context"><FolderOpen size={16} /><span title={project?.path}>{project?.name ?? '工作空间'}</span>{project && <><span className="context-divider">/</span><span className="branch" title={project.git.error ?? '本地 Git 分支'}><GitBranch size={14} />{project.git.branch ?? (project.git.isRepository ? '游离 HEAD' : '非 Git 仓库')}</span></>}</div>
-        <div className="topbar-actions">{project && <>{(recoveries.entries.length > 0 || recoveries.issues.length > 0) && <Button size="small" onClick={() => setRecoveriesOpen(true)}>恢复记录 ({recoveries.entries.length})</Button>}<Button size="small" variant={previewPhase === 'running' ? 'primary' : 'secondary'} onClick={() => setPreviewOpen(true)}><Globe size={15} />{previewPhase === 'running' ? '预览运行中' : '本地预览'}</Button><Button size="small" disabled={busyAll || !project.git.isRepository} title={project.git.isRepository ? '先拉取远程，确认文件列表后提交并推送' : project.git.error ?? '当前项目不是 Git 仓库'} onClick={() => requestLeave(() => setSyncOpen(true))}><CloudUpload size={15} /><span>推送</span></Button><Button size="small" variant="ghost" disabled={busyAll} onClick={() => requestLeave(() => void refresh())} aria-label="刷新文章"><RefreshCw size={15} className={busy ? 'spin' : ''} /><span>刷新</span></Button></>}<Button size="small" disabled={!api || busyAll} onClick={() => requestLeave(() => void openProject())}><FolderOpen size={15} />打开项目</Button></div>
+        <div className="topbar-actions">{project && <>{(recoveries.entries.length > 0 || recoveries.issues.length > 0) && <Button size="small" onClick={() => setRecoveriesOpen(true)}>恢复记录 ({recoveries.entries.length})</Button>}<Button size="small" variant={previewPhase === 'running' ? 'primary' : 'secondary'} disabled={previewBusy || ['checking', 'starting', 'stopping'].includes(previewPhase)} onClick={() => void startLocalPreview()}>{previewBusy || previewPhase === 'checking' || previewPhase === 'starting' ? <LoaderCircle size={15} className="spin" /> : <Globe size={15} />}{previewPhase === 'running' ? '打开预览' : previewPhase === 'checking' || previewPhase === 'starting' || previewBusy ? '正在启动预览' : '本地预览'}</Button>{previewPhase === 'running' && <Button size="small" variant="ghost" disabled={previewBusy} aria-label="停止本地预览" onClick={() => void stopLocalPreview()}><Square size={14} />停止</Button>}<Button size="small" disabled={busyAll || !project.git.isRepository} title={project.git.isRepository ? '先拉取远程，确认文件列表后提交并推送' : project.git.error ?? '当前项目不是 Git 仓库'} onClick={() => requestLeave(() => setSyncOpen(true))}><CloudUpload size={15} /><span>推送</span></Button><Button size="small" variant="ghost" disabled={busyAll} onClick={() => requestLeave(() => void refresh())} aria-label="刷新文章"><RefreshCw size={15} className={busy ? 'spin' : ''} /><span>刷新</span></Button></>}<Button size="small" disabled={!api || busyAll} onClick={() => requestLeave(() => void openProject())}><FolderOpen size={15} />打开项目</Button></div>
       </header>
 
       {error && <div className="error-banner" role="alert"><AlertCircle size={17} /><span>{error}</span><Button size="icon" variant="ghost" aria-label="关闭错误提示" onClick={() => setError(null)}><X size={15} /></Button></div>}
@@ -450,7 +474,6 @@ function App() {
     {pendingDelete && <Modal title="确认删除文章" onCancel={() => { if (!deleting) setPendingDelete(null) }}><p>将从磁盘删除「{pendingDelete.title}」。</p><p><code>{pendingDelete.relativePath}</code></p><p>文件会被直接移除。应用不会保留副本，也不能在这里撤销。未保存的恢复记录会一并清除。</p>{deleteError && <p role="alert">{deleteError}</p>}<div className="dialog-actions"><Button disabled={deleting} onClick={() => setPendingDelete(null)}>取消</Button><Button className="button-danger" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? '正在删除…' : '确认删除'}</Button></div></Modal>}
     {leaveOpen && <Modal title="文章有未保存的修改" onCancel={cancelLeave}><p>保存后继续，或明确放弃本次修改。保存失败时会留在编辑器。</p><div className="dialog-actions"><Button disabled={leaving} onClick={cancelLeave}>取消</Button><Button disabled={leaving} onClick={() => void finishLeave(false)}>放弃修改</Button><Button disabled={leaving} variant="primary" onClick={() => void finishLeave(true)}>保存并继续</Button></div></Modal>}
     {recoveriesOpen && api && <RecoveriesDialog api={api} index={recoveries} onClose={() => setRecoveriesOpen(false)} onChanged={() => void loadRecoveries()} onOpen={path => requestLeave(() => { selectArticle(path); setRecoveryRefresh(value => value + 1); if (!location.pathname.startsWith('/library/')) navigate('/library/all') })} />}
-    {previewOpen && api && <PreviewPanel api={api} onClose={() => setPreviewOpen(false)} />}
     {syncOpen && api && project && <SyncDialog api={api} projectPath={project.path} onClose={() => setSyncOpen(false)} onPushed={() => void refresh()} />}
   </div>
 }

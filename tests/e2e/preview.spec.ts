@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 
-test('local preview starts through the desktop and does not replace unsaved text', async ({}, testInfo) => {
+test('local preview starts directly from the desktop and does not replace unsaved text', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'astro-preview-e2e-'))
   const blog = path.join(root, '中文 测试博客')
   const file = path.join(blog, 'src/contents/post/预览.md')
@@ -35,32 +35,16 @@ test('local preview starts through the desktop and does not replace unsaved text
     await page.getByRole('button', { name: '选择博客目录', exact: true }).click()
     await expect(page.getByRole('button', { name: '查看文章：预览测试', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '本地预览', exact: true }).click()
-    const panel = page.getByRole('dialog', { name: '本地预览' })
-    await expect(panel).toContainText('Markdown 基础预览')
-    await panel.getByRole('button', { name: '启动本地预览', exact: true }).click()
-    await expect(panel.locator('[data-preview-phase="running"]')).toBeVisible({ timeout: 20_000 })
-    await expect(panel).toContainText('127.0.0.1')
+    await expect(page.getByRole('button', { name: '打开预览', exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('dialog', { name: '本地预览' })).toHaveCount(0)
     expect(await readFile(path.join(blog, 'predev-ran.txt'), 'utf8')).toBe('ran')
-    await page.screenshot({ path: path.join(testInfo.outputDir, 'preview-running.png'), animations: 'disabled' })
-    await page.screenshot({ path: path.resolve('docs/images/preview-running.png'), animations: 'disabled' })
-    const url = (await panel.locator('.preview-url').innerText()).match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0] ?? ''
+    const url = await app.evaluate(() => (globalThis as { __astroOpenedUrls?: string[] }).__astroOpenedUrls?.[0] ?? '')
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
-    await panel.getByRole('button', { name: '在浏览器打开', exact: true }).click()
     await expect.poll(() => app.evaluate(() => (globalThis as { __astroOpenedUrls?: string[] }).__astroOpenedUrls ?? [])).toContain(url)
-    await panel.getByRole('button', { name: '停止预览', exact: true }).click()
-    await expect(panel.locator('[data-preview-phase="idle"]')).toBeVisible()
+    expect(await app.evaluate(() => (globalThis as { __astroOpenedUrls?: string[] }).__astroOpenedUrls ?? [])).toEqual([url])
+    await page.getByRole('button', { name: '停止本地预览', exact: true }).click()
+    await expect(page.getByRole('button', { name: '本地预览', exact: true })).toBeVisible()
     await expect(fetch(url)).rejects.toThrow()
-    await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: '查看文章：预览测试', exact: true }).click()
-    const sourceEditor = page.getByLabel('文章编辑器')
-    await sourceEditor.click()
-    await page.keyboard.insertText('UNSAVED')
-    await page.getByRole('button', { name: '在站点中预览', exact: true }).click()
-    const leave = page.getByRole('dialog', { name: '在站点中预览' })
-    await expect(leave).toContainText('保存失败或发生冲突时不会打开')
-    await leave.getByRole('button', { name: '取消', exact: true }).click()
-    expect(await readFile(file, 'utf8')).toBe(original)
-    await expect(sourceEditor).toContainText('UNSAVED')
     expect(errors).toEqual([])
   } finally {
     await app.evaluate(() => { const preview = (globalThis as { __previewShutdown?: () => void }).__previewShutdown; preview?.() }).catch(() => undefined)

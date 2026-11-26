@@ -1,5 +1,11 @@
 # 测试记录
 
+## 2026-11-26：主界面直接启动本地预览
+
+- `npm run build`（含 typecheck）通过。
+- `npx playwright test tests/e2e/preview.spec.ts`：1 / 1 通过。点击主界面「本地预览」后真实运行隔离博客的 predev/dev，验证未出现预览面板，预览就绪后系统打开函数收到本地 URL，主界面停止按钮会结束该进程。
+- 未运行完整测试套件。
+
 ## 2026-10-16：新建成功的提示改成浮层
 
 - `npm run build`（含 typecheck）通过。
