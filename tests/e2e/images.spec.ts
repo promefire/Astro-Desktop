@@ -6,13 +6,16 @@ import path from 'node:path'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
-test('imports and renders a local image beside a draft', async () => {
+test('imports an image after an HTML block in edit mode', async () => {
   const temporary = await mkdtemp(path.join(tmpdir(), 'astro-image-e2e-'))
   const blog = path.join(temporary, '中文 图片博客')
   await mkdir(path.join(blog, 'src/contents/post'), { recursive: true })
   await mkdir(path.join(blog, 'src/contents/ai-daily'), { recursive: true })
   await writeFile(path.join(blog, 'package.json'), JSON.stringify({ dependencies: { astro: '^5.3.0' } }))
   await writeFile(path.join(blog, 'src/contents/ai-daily/日报.md'), '---\ntitle: 日报\npublished: 2026-01-01\n---\n日报\n')
+  const article = path.join(blog, 'src/contents/post/架构图.md')
+  const original = '---\ntitle: 架构图\npublished: 2026-01-01\n---\n<div style="text-align: center;">\n<img src="./images/old.png" alt="旧图">\n</div>\n'
+  await writeFile(article, original)
   const image = path.join(temporary, 'shot.png')
   await writeFile(image, png)
   const env: Record<string, string> = { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)), ASTRO_DESKTOP_USER_DATA: path.join(temporary, 'profile') }
@@ -32,26 +35,22 @@ test('imports and renders a local image beside a draft', async () => {
       }
     }, { blog, image })
     await page.getByRole('button', { name: '选择博客目录', exact: true }).click()
-    await page.getByRole('button', { name: '新建文章', exact: true }).click()
-    const modal = page.getByRole('dialog', { name: '创建新文章' })
-    await modal.getByLabel('文章标题').fill('我的 文章')
-    await modal.getByRole('button', { name: '创建草稿', exact: true }).click()
+    await page.getByRole('button', { name: '查看文章：架构图', exact: true }).click()
     await expect(page.getByRole('region', { name: '文章编辑工作区' })).toBeVisible()
     await page.getByRole('button', { name: '插入图片', exact: true }).evaluate(button => (button as HTMLButtonElement).click())
     await expect(page.locator('.article-editor')).toContainText('文章同名图片目录')
     await expect(page.locator('.mu-inline-image')).toBeVisible()
     await expect.poll(() => page.locator('.mu-inline-image img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-    const article = path.join(blog, 'src/contents/drafts/我的 文章.md')
-    const stored = path.join(blog, 'src/contents/drafts/我的 文章/shot.webp')
+    const stored = path.join(blog, 'src/contents/post/架构图/shot.webp')
     expect((await sharp(await readFile(stored)).metadata()).format).toBe('webp')
     // Muya 没有内置预览窗格，直接保存验证
     await page.getByRole('button', { name: '保存', exact: true }).evaluate(button => (button as HTMLButtonElement).click())
     await expect(page.locator('.editor-save-state')).toHaveText('已保存')
     const source = await readFile(article, 'utf8')
     expect(source.indexOf('---')).toBeLessThan(source.indexOf('shot.webp'))
-    expect(source).toContain('./%E6%88%91%E7%9A%84%20%E6%96%87%E7%AB%A0/')
+    expect(source).toContain('./%E6%9E%B6%E6%9E%84%E5%9B%BE/shot.webp')
     expect(source.match(/shot\.webp/g)).toHaveLength(1)
-    expect(source).not.toContain('draft:')
+    expect(source).toContain(original.slice(original.indexOf('<div'), original.indexOf('</div>') + 6))
     await page.getByRole('button', { name: '返回列表', exact: true }).click()
     await page.locator('a[href="#/library/daily"]').click()
     await page.getByRole('button', { name: '查看文章：日报', exact: true }).click()

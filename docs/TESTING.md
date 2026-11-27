@@ -1,5 +1,11 @@
 # 测试记录
 
+## 2026-11-27：HTML 块后的编辑模式图片插入
+
+- `npm run build`（含 typecheck）通过。
+- `npx playwright test tests/e2e/images.spec.ts`：2 / 2 通过。以含 `<div>…</div>` 结尾的正文测试，插入后 Muya 中图片自然宽度大于 0，保存时保留原 HTML 和图片相对引用；HTTPS 图片用例也通过。
+- 未运行完整测试套件。
+
 ## 2026-11-27：编辑模式加载本地图片
 
 - `npm run build`（含 typecheck）通过。

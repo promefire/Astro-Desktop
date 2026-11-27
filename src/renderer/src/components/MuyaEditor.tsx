@@ -72,8 +72,11 @@ export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEdito
     insert: (markdown: string) => {
       const instance = muyaRef.current
       if (!instance) return false
+      const current = instance.getMarkdown().replace(/\s+$/, '')
+      const insertion = editorMarkdown(markdown).trim()
+      if (!insertion) return false
       suppressingRef.current = true
-      instance.setContent(instance.getMarkdown() + editorMarkdown(markdown))
+      instance.setContent(`${current}${current ? '\n\n' : ''}${insertion}\n`)
       suppressingRef.current = false
       onChangeRef.current(instance.getMarkdown())
       instance.focus()
