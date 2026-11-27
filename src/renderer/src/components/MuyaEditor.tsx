@@ -29,6 +29,7 @@ export interface MuyaEditorHandle {
   undo(): void
   redo(): void
   insert(markdown: string): boolean
+  captureSelection(): void
   setImagePreview(destination: string, dataUrl: string): void
   /** Load Markdown without notifying. Returns the Markdown Muya actually stores. */
   replace(source: string): string
@@ -49,6 +50,7 @@ interface Props {
 export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEditor(props, ref) {
   const hostRef = useRef<HTMLDivElement>(null)
   const muyaRef = useRef<Muya | null>(null)
+  const selectionRef = useRef<{ block: { text: string; update(): void; setCursor(start: number, end: number, update?: boolean): void }; start: number; end: number } | null>(null)
 
   const initialBodyRef = useRef(props.initialBody)
   const htmlEnabledRef = useRef(props.htmlEnabled)
@@ -69,21 +71,47 @@ export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEdito
   useImperativeHandle(ref, () => ({
     undo: () => { muyaRef.current?.focus(); muyaRef.current?.undo(); muyaRef.current?.focus() },
     redo: () => { muyaRef.current?.focus(); muyaRef.current?.redo(); muyaRef.current?.focus() },
+    captureSelection: () => {
+      const selection = muyaRef.current?.editor.selection.getSelection()
+      const block = selection?.anchorBlock
+      const cursor = block?.getCursor()
+      selectionRef.current = block && cursor && selection.isSelectionInSameBlock && block.blockName !== 'codeblock.content'
+        ? { block: block as unknown as NonNullable<typeof selectionRef.current>['block'], start: cursor.start.offset, end: cursor.end.offset }
+        : null
+    },
     insert: (markdown: string) => {
       const instance = muyaRef.current
       if (!instance) return false
-      const current = instance.getMarkdown().replace(/\s+$/, '')
       const insertion = editorMarkdown(markdown).trim()
       if (!insertion) return false
       suppressingRef.current = true
-      instance.setContent(`${current}${current ? '\n\n' : ''}${insertion}\n`)
+      const selection = instance.editor.selection.getSelection()
+      const block = selection?.anchorBlock
+      const cursor = block?.getCursor()
+      const saved = selectionRef.current
+      const target = saved ?? (block && cursor && selection?.isSelectionInSameBlock && block.blockName !== 'codeblock.content'
+        ? { block: block as unknown as NonNullable<typeof selectionRef.current>['block'], start: cursor.start.offset, end: cursor.end.offset }
+        : null)
+      if (target) {
+        const start = target.start
+        const end = target.end
+        target.block.text = `${target.block.text.slice(0, start)}${insertion}${target.block.text.slice(end)}`
+        target.block.update()
+        const next = start + insertion.length
+        target.block.setCursor(next, next, true)
+        selectionRef.current = null
+      } else {
+        const current = instance.getMarkdown().replace(/\s+$/, '')
+        instance.setContent(`${current}${current ? '\n\n' : ''}${insertion}\n`)
+      }
       suppressingRef.current = false
       onChangeRef.current(instance.getMarkdown())
       instance.focus()
       return true
     },
     setImagePreview: (destination: string, dataUrl: string) => {
-      const renderer = muyaRef.current?.editor.inlineRenderer.renderer as unknown as {
+      const instance = muyaRef.current
+      const renderer = instance?.editor.inlineRenderer.renderer as unknown as {
         urlMap: Map<string, string>
         loadImageAsync: (info: { isUnknownType: boolean; src: string }, attrs: Record<string, string>, className?: string, imageClass?: string) => unknown
         __localImageLoaderPatched?: boolean
@@ -100,6 +128,12 @@ export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEdito
           return loadImageAsync(source ? { ...info, src: source } : info, attrs, className, imageClass)
         }
         renderer.__localImageLoaderPatched = true
+      }
+      if (instance) {
+        suppressingRef.current = true
+        instance.setContent(instance.getMarkdown())
+        suppressingRef.current = false
+        onChangeRef.current(instance.getMarkdown())
       }
     },
     replace: (source: string) => {

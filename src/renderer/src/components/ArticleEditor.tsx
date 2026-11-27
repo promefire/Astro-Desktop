@@ -303,6 +303,13 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
   }
   const imageBlocked = () => workingRef.current || loadingRecovery || !!recovery || externalSessionRef.current || switchingRef.current || document.article.kind === 'ai-daily'
   const activeEditor = () => modeRef.current === 'source' ? sourceEditor.current : muya.current
+  useEffect(() => {
+    const captureImageInsertionSelection = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest('[aria-label="插入图片"]') && modeRef.current === 'wysiwyg') muya.current?.captureSelection()
+    }
+    window.document.addEventListener('mousedown', captureImageInsertionSelection, true)
+    return () => window.document.removeEventListener('mousedown', captureImageInsertionSelection, true)
+  }, [])
   const prepareImagePreview = async (markdown: string, storage: 'local' | 'remote') => {
     if (storage !== 'local' || modeRef.current !== 'wysiwyg') return
     const match = /!\[[^\]]*\]\((<[^>]+>|[^)\s]+)/.exec(markdown)
@@ -372,11 +379,11 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
         const bytes = new Uint8Array(await file.arrayBuffer())
         const result = await unwrap(api.importImage({ ...target, fileName: file.name || 'image.png', alt: file.name.replace(/\.[^.]+$/, '') || '图片', bytes }))
         if (!mounted.current) return
-        await prepareImagePreview(result.markdown, result.storage)
         remote = result.storage === 'remote'
         activeEditor()?.insert(`${result.markdown}\n`)
+        setNotice(remote ? '已上传并插入公开链接，没有保存本地副本。' : '已保存到文章同名图片目录，并插入相对引用。')
+        void prepareImagePreview(result.markdown, result.storage).catch(cause => { if (mounted.current) setError(message(cause)) })
       }
-      setNotice(remote ? '已上传并插入公开链接，没有保存本地副本。' : '已保存到文章同名图片目录，并插入相对引用。')
     } catch (cause) { setError(message(cause)) }
     finally { workingRef.current = false; setWorking(false) }
   }
@@ -386,9 +393,9 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
     try {
       const result = await unwrap(api.chooseArticleImage(target))
       if (!result || !mounted.current) return
-      await prepareImagePreview(result.markdown, result.storage)
       activeEditor()?.insert(`${result.markdown}\n`)
       setNotice(result.storage === 'remote' ? '已上传并插入公开链接，没有保存本地副本。' : '已保存到文章同名图片目录，并插入相对引用。')
+      void prepareImagePreview(result.markdown, result.storage).catch(cause => { if (mounted.current) setError(message(cause)) })
     } catch (cause) { setError(message(cause)) }
     finally { workingRef.current = false; setWorking(false) }
   }
