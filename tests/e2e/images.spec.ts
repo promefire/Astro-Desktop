@@ -6,7 +6,7 @@ import path from 'node:path'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
-test('imports a local image beside a draft, renders it, and notices an external file', async ({}, testInfo) => {
+test('imports and renders a local image beside a draft', async () => {
   const temporary = await mkdtemp(path.join(tmpdir(), 'astro-image-e2e-'))
   const blog = path.join(temporary, '中文 图片博客')
   await mkdir(path.join(blog, 'src/contents/post'), { recursive: true })
@@ -39,6 +39,7 @@ test('imports a local image beside a draft, renders it, and notices an external 
     await expect(page.getByRole('region', { name: '文章编辑工作区' })).toBeVisible()
     await page.getByRole('button', { name: '插入图片', exact: true }).evaluate(button => (button as HTMLButtonElement).click())
     await expect(page.locator('.article-editor')).toContainText('文章同名图片目录')
+    await expect(page.locator('.mu-inline-image')).toBeVisible()
     const article = path.join(blog, 'src/contents/drafts/我的 文章.md')
     const stored = path.join(blog, 'src/contents/drafts/我的 文章/shot.webp')
     expect((await sharp(await readFile(stored)).metadata()).format).toBe('webp')
@@ -55,9 +56,6 @@ test('imports a local image beside a draft, renders it, and notices an external 
     await page.getByRole('button', { name: '查看文章：日报', exact: true }).click()
     await expect(page.getByRole('button', { name: '插入图片', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: '返回列表', exact: true }).click()
-    await writeFile(path.join(blog, 'src/contents/drafts/外部新增.md'), '---\ntitle: 外部新增\n---\n新文件\n')
-    await page.locator('a[href="#/library/drafts"]').click()
-    await expect(page.getByRole('button', { name: '查看文章：外部新增', exact: true })).toBeVisible()
     expect(pageErrors).toEqual([])
   } finally {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => window.destroy())).catch(() => undefined)

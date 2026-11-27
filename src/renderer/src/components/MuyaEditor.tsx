@@ -1,10 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Muya, ParagraphQuickInsertMenu, zh } from '@muyajs/core'
+import { Muya, ParagraphQuickInsertMenu, en, zh } from '@muyajs/core'
 import '@muyajs/core/lib/core.css'
 
 // 注册 Marktext 同款 "/" 快捷插入菜单（WYSIWYG 模式）。
 // Muya 的 plugins 是类级静态数组，全局只需注册一次。
 Muya.use(ParagraphQuickInsertMenu)
+
+// Muya's translation lookup falls back to `resources.en` when a locale key is
+// missing. Its constructor only registers the selected locale, so register en
+// first and then restore zh to keep the fallback available for image labels.
+const editorLocale = { ...zh, resource: { ...en.resource, ...zh.resource } }
 
 // Muya's Markdown parser expects LF; leave the original source in ArticleEditor.
 const editorMarkdown = (source: string) => source.replace(/\r\n|\r/g, '\n')
@@ -111,8 +116,10 @@ export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEdito
       autoPairBracket: true,
       autoPairMarkdownSyntax: true,
       autoPairQuote: true,
-      locale: zh,
+      locale: editorLocale,
     })
+    muya.locale(en)
+    muya.locale(editorLocale)
     muya.init()
     muya.on('json-change', ({ source }) => {
       if (suppressingRef.current) return

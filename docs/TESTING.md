@@ -1,5 +1,11 @@
 # 测试记录
 
+## 2026-11-27：图片占位翻译回退
+
+- `npm run build`（含 typecheck）通过。
+- `npx playwright test tests/e2e/images.spec.ts`：2 / 2 通过。本地 PNG 经 WebP 转换后成功插入、渲染并保存；远程 HTTPS 图片也正常渲染。
+- 未运行完整测试套件。
+
 ## 2026-11-26：主界面直接启动本地预览
 
 - `npm run build`（含 typecheck）通过。
