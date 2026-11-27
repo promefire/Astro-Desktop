@@ -40,6 +40,7 @@ test('imports and renders a local image beside a draft', async () => {
     await page.getByRole('button', { name: '插入图片', exact: true }).evaluate(button => (button as HTMLButtonElement).click())
     await expect(page.locator('.article-editor')).toContainText('文章同名图片目录')
     await expect(page.locator('.mu-inline-image')).toBeVisible()
+    await expect.poll(() => page.locator('.mu-inline-image img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     const article = path.join(blog, 'src/contents/drafts/我的 文章.md')
     const stored = path.join(blog, 'src/contents/drafts/我的 文章/shot.webp')
     expect((await sharp(await readFile(stored)).metadata()).format).toBe('webp')

@@ -303,6 +303,15 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
   }
   const imageBlocked = () => workingRef.current || loadingRecovery || !!recovery || externalSessionRef.current || switchingRef.current || document.article.kind === 'ai-daily'
   const activeEditor = () => modeRef.current === 'source' ? sourceEditor.current : muya.current
+  const prepareImagePreview = async (markdown: string, storage: 'local' | 'remote') => {
+    if (storage !== 'local' || modeRef.current !== 'wysiwyg') return
+    const match = /!\[[^\]]*\]\((<[^>]+>|[^)\s]+)/.exec(markdown)
+    if (!match) return
+    const rawDestination = match[1] ?? ''
+    const destination = rawDestination.startsWith('<') && rawDestination.endsWith('>') ? rawDestination.slice(1, -1) : rawDestination
+    const dataUrl = await unwrap(api.readPreviewImage({ ...target, destination }))
+    if (dataUrl) muya.current?.setImagePreview(destination, dataUrl)
+  }
   const pasteMarkdown = (text: string): boolean => {
     if (imageBlocked() || text.length > 2 * 1024 * 1024) return false
     const images = markdownImages(text)
@@ -363,6 +372,7 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
         const bytes = new Uint8Array(await file.arrayBuffer())
         const result = await unwrap(api.importImage({ ...target, fileName: file.name || 'image.png', alt: file.name.replace(/\.[^.]+$/, '') || '图片', bytes }))
         if (!mounted.current) return
+        await prepareImagePreview(result.markdown, result.storage)
         remote = result.storage === 'remote'
         activeEditor()?.insert(`${result.markdown}\n`)
       }
@@ -376,6 +386,7 @@ export const ArticleEditor = forwardRef<ArticleEditorHandle, Props>(function Art
     try {
       const result = await unwrap(api.chooseArticleImage(target))
       if (!result || !mounted.current) return
+      await prepareImagePreview(result.markdown, result.storage)
       activeEditor()?.insert(`${result.markdown}\n`)
       setNotice(result.storage === 'remote' ? '已上传并插入公开链接，没有保存本地副本。' : '已保存到文章同名图片目录，并插入相对引用。')
     } catch (cause) { setError(message(cause)) }

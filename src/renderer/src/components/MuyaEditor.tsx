@@ -29,6 +29,7 @@ export interface MuyaEditorHandle {
   undo(): void
   redo(): void
   insert(markdown: string): boolean
+  setImagePreview(destination: string, dataUrl: string): void
   /** Load Markdown without notifying. Returns the Markdown Muya actually stores. */
   replace(source: string): string
   getMarkdown(): string
@@ -77,6 +78,26 @@ export const MuyaEditor = forwardRef<MuyaEditorHandle, Props>(function MuyaEdito
       onChangeRef.current(instance.getMarkdown())
       instance.focus()
       return true
+    },
+    setImagePreview: (destination: string, dataUrl: string) => {
+      const renderer = muyaRef.current?.editor.inlineRenderer.renderer as unknown as {
+        urlMap: Map<string, string>
+        loadImageAsync: (info: { isUnknownType: boolean; src: string }, attrs: Record<string, string>, className?: string, imageClass?: string) => unknown
+        __localImageLoaderPatched?: boolean
+      } | undefined
+      if (!renderer) return
+      renderer.urlMap.set(destination, dataUrl)
+      let resolved = destination
+      try { resolved = new URL(destination, window.location.href).href } catch { /* Keep the original key only. */ }
+      renderer.urlMap.set(resolved, dataUrl)
+      if (!renderer.__localImageLoaderPatched) {
+        const loadImageAsync = renderer.loadImageAsync.bind(renderer)
+        renderer.loadImageAsync = (info, attrs, className, imageClass) => {
+          const source = renderer.urlMap.get(info.src) ?? renderer.urlMap.get(resolved)
+          return loadImageAsync(source ? { ...info, src: source } : info, attrs, className, imageClass)
+        }
+        renderer.__localImageLoaderPatched = true
+      }
     },
     replace: (source: string) => {
       const instance = muyaRef.current

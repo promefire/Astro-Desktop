@@ -1,5 +1,11 @@
 # 测试记录
 
+## 2026-11-27：编辑模式加载本地图片
+
+- `npm run build`（含 typecheck）通过。
+- `npx playwright test tests/e2e/images.spec.ts`：本地图片导入、WebP 保存后，在 Muya 编辑模式检查到图片自然宽度大于 0；远程 HTTPS 图片渲染也通过，2 / 2。
+- 未运行完整测试套件。
+
 ## 2026-11-27：图片占位翻译回退
 
 - `npm run build`（含 typecheck）通过。
